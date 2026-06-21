@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>黒い盤面のタイマー付きすごろく Ver1.0</title>
+  <style>
+    :root{
+      --bg:#070707;
+      --panel:#111;
+      --panel2:#181818;
+      --text:#f4f4f4;
+      --muted:#aaa;
+      --line:#3a3a3a;
+      --cell:#4a4a4a;
+      --cellText:#fff;
+      --event:#bfe8bf;
+      --eventText:#050505;
+      --accent:#d8c68a;
+      --start:#1f8f5f;
+      --goal:#b99731;
+      --danger:#d85b5b;
+      --glow:rgba(216,198,138,.45);
+    }
+    body.theme-navy{
+      --bg:#050814; --panel:#0d1324; --panel2:#141d33; --line:#2f3a55; --cell:#3d465d;
+      --accent:#9fb9ff; --glow:rgba(159,185,255,.35);
+    }
+    body.theme-green{
+      --bg:#04100b; --panel:#0b1a13; --panel2:#10251b; --line:#294434; --cell:#355042;
+      --accent:#a6d6a8; --glow:rgba(166,214,168,.35);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; min-height:100vh; background:radial-gradient(circle at top,var(--panel2),var(--bg) 58%);
+      color:var(--text); font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    button,input,select,textarea{font:inherit}
+    button{
+      border:1px solid var(--line); background:linear-gradient(180deg,#222,#111); color:var(--text);
+      padding:.75rem 1rem; border-radius:999px; cursor:pointer;
+    }
+    button:hover{border-color:var(--accent); box-shadow:0 0 14px var(--glow)}
+    button.primary{background:linear-gradient(180deg,#3b3320,#17130c); border-color:var(--accent)}
+    button.danger{border-color:var(--danger); color:#ffd9d9}
+    input,select,textarea{
+      width:100%; background:#0b0b0b; color:var(--text); border:1px solid var(--line); border-radius:12px; padding:.65rem;
+    }
+    textarea{min-height:120px; resize:vertical}
+    .screen{display:none}
+    .screen.active{display:block}
+    .menu{
+      min-height:100vh; display:grid; place-items:center; padding:24px;
+    }
+    .menu-card{
+      width:min(620px,100%); background:rgba(17,17,17,.86); border:1px solid var(--line);
+      border-radius:28px; padding:32px; box-shadow:0 24px 80px rgba(0,0,0,.45);
+    }
+    h1{font-size:clamp(1.7rem,5vw,3rem); margin:0 0 .35rem; letter-spacing:.04em}
+    h2{margin:0 0 1rem}
+    .subtitle{color:var(--muted); margin:0 0 24px}
+    .menu-buttons{display:grid; gap:14px; margin-top:20px}
+    .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+    .setting-grid{display:grid; gap:16px}
+    .small{font-size:.85rem; color:var(--muted)}
+    .topbar{
+      height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px;
+      padding:12px 18px; border-bottom:1px solid var(--line); background:rgba(0,0,0,.35); position:sticky; top:0; z-index:20;
+      backdrop-filter:blur(10px);
+    }
+    .app{
+      height:calc(100vh - 64px); display:grid; grid-template-columns:4fr 1fr; gap:0;
+    }
+    .board-wrap{position:relative; overflow:auto; padding:20px;}
+    .board{
+      min-height:100%; display:grid; gap:14px; align-content:start;
+    }
+    .pc-board{grid-template-columns:repeat(10,minmax(78px,1fr));}
+    .cell{
+      aspect-ratio:1/1; min-height:78px; border-radius:50%;
+      background:radial-gradient(circle at 35% 25%,#666,var(--cell) 55%,#292929);
+      border:2px solid var(--line); display:flex; flex-direction:column; align-items:center; justify-content:center;
+      text-align:center; padding:8px; position:relative; font-weight:750; color:var(--cellText);
+      box-shadow:inset 0 0 18px rgba(0,0,0,.35);
+      transition:.25s transform,.25s box-shadow,.25s border-color;
+    }
+    .cell .idx{position:absolute; top:5px; left:8px; font-size:.68rem; color:#cfcfcf; font-weight:500}
+    .cell .words{font-size:clamp(.72rem,1.4vw,.95rem); line-height:1.15}
+    .cell .time{font-size:.72rem; margin-top:4px; color:#ddd}
+    .cell.event .time{color:#050505}
+    .cell.event .idx{color:#050505}
+    .cell.start{background:radial-gradient(circle at 35% 25%,#36b97f,var(--start));}
+    .cell.goal{background:radial-gradient(circle at 35% 25%,#e5ca5d,var(--goal));}
+    .cell.event{background:radial-gradient(circle at 35% 25%,#e8ffe8,var(--event)); color:var(--eventText); border-color:#d8ffd8}
+    .cell.current{
+      border-color:var(--accent); transform:scale(1.04); box-shadow:0 0 28px var(--glow), inset 0 0 18px rgba(0,0,0,.35);
+    }
+    .cell.current::after{
+      content:"現在地";
+      position:absolute;
+      left:50%;
+      bottom:-10px;
+      transform:translateX(-50%);
+      white-space:nowrap;
+      font-size:.68rem;
+      font-weight:850;
+      color:#111;
+      background:var(--accent);
+      border-radius:999px;
+      padding:3px 8px;
+      box-shadow:0 0 14px var(--glow);
+      z-index:2;
+    }
+    .cell.current::before{
+      content:"";
+      position:absolute;
+      inset:-9px;
+      border-radius:50%;
+      border:2px solid var(--accent);
+      opacity:.55;
+      animation:pulseCurrent 1.8s ease-in-out infinite;
+    }
+    @keyframes pulseCurrent{
+      0%,100%{transform:scale(1); opacity:.35}
+      50%{transform:scale(1.08); opacity:.8}
+    }
+    .pc-board.snake-board .cell:nth-child(10n)::after,
+    .pc-board.snake-board .cell:nth-child(10n+1)::after{
+      z-index:3;
+    }
+
+    .side{
+      border-left:1px solid var(--line); background:rgba(12,12,12,.82); padding:18px; overflow:auto;
+      display:flex; flex-direction:column; gap:16px;
+    }
+    .dice-box,.timer-box,.log-box{
+      background:rgba(255,255,255,.035); border:1px solid var(--line); border-radius:22px; padding:16px;
+    }
+    .dice{
+      width:96px; height:96px; border-radius:20px; border:2px solid var(--accent);
+      display:grid; place-items:center; font-size:3rem; margin:10px auto; box-shadow:0 0 22px var(--glow);
+    }
+    .timer{
+      font-variant-numeric:tabular-nums; font-size:clamp(2.1rem,6vw,3.8rem); text-align:center; letter-spacing:.04em;
+    }
+    .current-word{text-align:center; font-size:1.25rem; font-weight:800; margin:.5rem 0 1rem}
+    .log{display:grid; gap:10px; max-height:38vh; overflow:auto}
+    .log-entry{border-bottom:1px solid var(--line); padding-bottom:8px; color:#ddd}
+    .modal{
+      position:fixed; inset:0; background:rgba(0,0,0,.74); display:none; place-items:center; z-index:50; padding:16px;
+    }
+    .modal.active{display:grid}
+    .modal-card{width:min(820px,100%); max-height:90vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:24px; padding:22px}
+    .tabs{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px}
+    .tabs button{padding:.45rem .8rem}
+    .hidden{display:none!important}
+    .mobile-focus{
+      display:none; position:fixed; inset:0; background:radial-gradient(circle at top,var(--panel2),var(--bg) 62%);
+      z-index:40; padding:22px; place-items:center; text-align:center;
+    }
+    .mobile-focus.active{display:grid}
+    .mobile-focus .word{font-size:1.7rem; font-weight:850; margin-bottom:18px}
+    .mobile-focus .timer{font-size:4rem}
+    .mobile-focus button{margin-top:22px; min-width:160px}
+    @media (max-width: 800px){
+      .topbar{height:auto; flex-wrap:wrap}
+      .app{height:auto; display:block}
+      .board-wrap{padding:18px 14px 120px; overflow:visible}
+      .pc-board{grid-template-columns:1fr; gap:12px}
+      .cell{width:min(76vw,320px); justify-self:center; aspect-ratio:1/1; min-height:auto}
+      .side{
+        position:sticky; bottom:0; border-left:0; border-top:1px solid var(--line); display:grid;
+        grid-template-columns:1fr; background:rgba(0,0,0,.86); backdrop-filter:blur(12px);
+      }
+      .log-box{display:none}
+      .dice-box,.timer-box{padding:12px}
+      .dice{width:84px;height:84px;font-size:2.6rem}
+      .row{grid-template-columns:1fr}
+      .menu-card{padding:22px}
+
+      .cell.current{
+        transform:scale(1.06);
+      }
+      .cell.current::after{
+        bottom:auto;
+        top:-11px;
+        font-size:.75rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section id="menuScreen" class="screen active menu">
+    <div class="menu-card">
+      <h1>黒い盤面のすごろく</h1>
+      <p class="subtitle">ランダム盤面・3面ダイス・タイマー付き Ver1.0</p>
+      <div class="setting-grid">
+        <label>マス数
+          <input id="cellCountInput" type="range" min="30" max="100" value="40">
+          <div class="small"><span id="cellCountLabel">40</span>マス / クリア目安は盤面と出目により変動します</div>
+        </label>
+        <label>テーマ
+          <select id="themeSelect">
+            <option value="black">黒</option>
+            <option value="navy">紺</option>
+            <option value="green">深緑</option>
+          </select>
+        </label>
+      </div>
+      <div class="menu-buttons">
+        <button class="primary" id="startGameBtn">始める</button>
+        <button id="editListsBtn">オノマトペリスト</button>
+        <button id="volumeBtn">音量・音設定</button>
+      </div>
+      <p class="small">イベントマスは汎用内容のみです。内容は後から自由編集できます。</p>
+    </div>
+  </section>
+
+  <section id="gameScreen" class="screen">
+    <div class="topbar">
+      <strong>黒い盤面のすごろく</strong><span class="small">PC：すごろく風 / スマホ：縦スクロール</span>
+      <div>
+        <button id="backMenuBtn">メニュー</button>
+        <button id="regenBtn">盤面再生成</button>
+      </div>
+    </div>
+    <main class="app">
+      <div class="board-wrap">
+        <div id="board" class="board pc-board"></div>
+      </div>
+      <aside class="side">
+        <div class="dice-box">
+          <h2>ダイス</h2>
+          <div id="dice" class="dice">-</div>
+          <button class="primary" id="rollBtn">スタート / ダイスを振る</button>
+          <p class="small">1:38% / 2:38% / 3:24%<br>一度開始すると、タイマー終了後に自動で次のダイスを振ります。PCでは蛇行、スマホでは縦並びです。</p>
+        </div>
+        <div class="timer-box">
+          <h2>タイマー</h2>
+          <div id="timer" class="timer">00:00</div>
+          <div id="currentWord" class="current-word">未選択</div>
+          <button id="timerToggleBtn" disabled>start</button>
+        </div>
+        <div class="log-box">
+          <h2>ログ</h2>
+          <div id="log" class="log"></div>
+        </div>
+      </aside>
+    </main>
+  </section>
+
+  <div id="mobileFocus" class="mobile-focus">
+    <div>
+      <div id="mobileWord" class="word"></div>
+      <div id="mobileTimer" class="timer">00:00</div>
+      <button id="mobileStopBtn" class="danger">stop</button>
+    </div>
+  </div>
+
+  <div id="listModal" class="modal">
+    <div class="modal-card">
+      <h2>オノマトペリスト編集</h2>
+      <p class="small">1行に1つずつ入力してください。</p>
+      <div class="tabs">
+        <button data-tab="list1">リスト1</button>
+        <button data-tab="list2">リスト2</button>
+        <button data-tab="list3">リスト3</button>
+        <button data-tab="list4">リスト4</button>
+        <button data-tab="events">イベント</button>
+      </div>
+      <textarea id="listEditor"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button id="saveListBtn" class="primary">保存</button>
+        <button id="closeListBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="volumeModal" class="modal">
+    <div class="modal-card">
+      <h2>音量・音設定</h2>
+      <div class="setting-grid">
+        <label>全体音量
+          <input id="volumeRange" type="range" min="0" max="100" value="40">
+          <div class="small"><span id="volumeLabel">40</span>%</div>
+        </label>
+        <label>通知音量
+          <input id="notifyVolumeRange" type="range" min="0" max="100" value="60">
+          <div class="small"><span id="notifyVolumeLabel">60</span>%</div>
+        </label>
+        <label>環境音音量
+          <input id="ambientVolumeRange" type="range" min="0" max="100" value="15">
+          <div class="small"><span id="ambientVolumeLabel">15</span>%</div>
+        </label>
+        <label>通知音
+          <select id="soundSelect">
+            <option value="kalimba">カリンバ</option>
+            <option value="bell">ベル</option>
+            <option value="furin">風鈴</option>
+          </select>
+        </label>
+        <label>環境音
+          <select id="ambientSelect">
+            <option value="off">OFF</option>
+            <option value="rain">雨音（粒だち）</option>
+            <option value="fireplace">暖炉</option>
+            <option value="brown">ブラウンノイズ</option>
+          </select>
+        </label>
+        <label><input id="voiceGuide" type="checkbox"> 音声案内 ON</label>
+        <label><input id="thirtyNotice" type="checkbox" checked> 残り30秒通知 ON</label>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button id="testSoundBtn">通知音テスト</button>
+        <button id="testAmbientBtn">環境音テスト</button>
+        <button id="closeVolumeBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const DEFAULT_LISTS = {
+  list1:["クルクル","スリスリ","トントン","もみもみ"],
+  list2:["コリコリ","ツツー","ぎゅーぎゅー","くーるくーる","すーりすーり"],
+  list3:["ツツー","ぎゅーぎゅー","コリコリ","カリカリ","グルグル","ピンピン","ピンピン(強め)"],
+  list4:["カリカリ(早め)","コリコリ(早め)","カリカリ(強め)","グリグリ"],
+  events:["深呼吸","小休憩","姿勢を整える","水分補給","ひと呼吸おく"]
+};
+let state = {
+  lists: JSON.parse(localStorage.getItem("onomatoLists") || "null") || DEFAULT_LISTS,
+  settings: JSON.parse(localStorage.getItem("sugorokuSettings") || "null") || {
+    volume:40, notifyVolume:60, ambientVolume:15, sound:"kalimba", voice:false, notice30:true, ambient:"brown", theme:"black", cells:40
+  },
+  board:[], pos:0, timer:null, remaining:0, activeCell:null, running:false, autoMode:false, ambientNode:null, ambientGain:null, audioCtx:null
+};
+
+const $ = id => document.getElementById(id);
+state.settings.notifyVolume ??= 60;
+state.settings.ambientVolume ??= 15;
+state.settings.ambient ??= (state.settings.brown ? "brown" : "off");
+function saveSettings(){ localStorage.setItem("sugorokuSettings", JSON.stringify(state.settings)); }
+function saveLists(){ localStorage.setItem("onomatoLists", JSON.stringify(state.lists)); }
+function applyTheme(){
+  document.body.className = state.settings.theme === "navy" ? "theme-navy" : state.settings.theme === "green" ? "theme-green" : "";
+}
+function rand(arr){ return arr[Math.floor(Math.random()*arr.length)] }
+function chance(p){ return Math.random() < p }
+function pickWeighted(a,b,pa){ return chance(pa) ? rand(state.lists[a]) : rand(state.lists[b]) }
+function format(sec){
+  const m = Math.floor(sec/60), s = sec%60;
+  return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+}
+function makeCell(i,total){
+  if(i===0) return {type:"start", label:"START", words:["START"], min:0};
+  if(i===total-1) return {type:"goal", label:"GOAL", words:["GOAL"], min:0};
+  const playIndex=i;
+  const lastTier = total > 40 ? 15 : 10;
+  const lastTierStart = total - 1 - lastTier;
+  const mid = Math.floor(total/2);
+  let word;
+  if(playIndex <= 5) word = pickWeighted("list1","list2",0.70);
+  else if(playIndex < mid) word = pickWeighted("list2","list3",0.65);
+  else if(playIndex < lastTierStart) word = pickWeighted("list3","list4",0.65);
+  else word = rand(state.lists.list4);
+  let words=[word];
+  if(chance(0.15)){
+    let second = word;
+    let guard=0;
+    while(second===word && guard++<10){
+      second = playIndex <= 5 ? pickWeighted("list1","list2",0.70)
+        : playIndex < mid ? pickWeighted("list2","list3",0.65)
+        : playIndex < lastTierStart ? pickWeighted("list3","list4",0.65)
+        : rand(state.lists.list4);
+    }
+    words.push(second);
+  }
+  const min = i >= total-4 && i <= total-2 ? 5 : 2 + Math.floor(Math.random()*4);
+  return {type:"normal", words, min};
+}
+function generateBoard(){
+  state.autoMode = false;
+  const total = Number(state.settings.cells) + 2;
+  state.board = Array.from({length:total}, (_,i)=>makeCell(i,total));
+  const eventCount = state.settings.cells >= 40 ? 3 : 2;
+  let candidates = [];
+  for(let i=3;i<total-3;i++) candidates.push(i);
+  for(let n=0;n<eventCount;n++){
+    if(!candidates.length) break;
+    const idx = candidates.splice(Math.floor(Math.random()*candidates.length),1)[0];
+    state.board[idx] = {type:"event", words:[rand(state.lists.events)], min:2 + Math.floor(Math.random()*2)};
+  }
+  state.pos=0; state.remaining=0; state.activeCell=null; stopTimer(true); renderBoard(); renderStatus(); clearLog();
+}
+function renderBoard(){
+  const board=$("board"); board.innerHTML="";
+  const cols = 10;
+  board.classList.toggle("snake-board", window.innerWidth > 800);
+
+  state.board.forEach((cell,i)=>{
+    const div=document.createElement("div");
+    div.className=`cell ${cell.type} ${i===state.pos?"current":""}`;
+
+    // PCだけ蛇行レイアウト。スマホは今まで通り上から下へ数字順。
+    if(window.innerWidth > 800){
+      const row=Math.floor(i/cols);
+      const col=i%cols;
+      if(row%2===1) div.style.order = row*cols + (cols-1-col);
+      else div.style.order = i;
+    } else {
+      div.style.order = i;
+    }
+
+    div.innerHTML = `
+      <span class="idx">${i}</span>
+      <div class="words">${cell.words.join("<br>")}</div>
+      ${cell.min ? `<div class="time">${cell.min}分</div>` : ""}
+    `;
+    board.appendChild(div);
+  });
+
+  scrollCurrentIntoView();
+}
+function scrollCurrentIntoView(){
+  const current = document.querySelector(".cell.current");
+  if(!current) return;
+  if(window.innerWidth <= 800){
+    current.scrollIntoView({behavior:"smooth", block:"center"});
+  }
+}
+function renderStatus(){
+  $("timer").textContent=format(state.remaining);
+  $("mobileTimer").textContent=format(state.remaining);
+  const cell=state.board[state.pos];
+  const word = cell ? cell.words.join(" / ") : "未選択";
+  $("currentWord").textContent = state.activeCell ? word : "未選択";
+  $("mobileWord").textContent = word;
+  $("timerToggleBtn").disabled = !state.activeCell || state.remaining<=0;
+  $("timerToggleBtn").textContent = state.running ? "stop" : "start";
+  $("mobileStopBtn").textContent = state.running ? "stop" : "start";
+}
+function weightedDice(){
+  const r=Math.random();
+  if(r<0.38) return 1;
+  if(r<0.76) return 2;
+  return 3;
+}
+function roll(){
+  if(state.running) return;
+  state.autoMode = true;
+  const d=weightedDice(); $("dice").textContent=d;
+  const old=state.pos;
+  state.pos=Math.min(state.pos+d,state.board.length-1);
+  renderBoard();
+  const cell=state.board[state.pos];
+  addLog(`出目:${d} / ${old}→${state.pos} / ${cell.words.join("・")}${cell.min?` / ${cell.min}分`:""}`);
+  if(cell.type==="goal"){
+    state.activeCell=null; state.remaining=0; state.autoMode=false;
+    playChime(); setTimeout(()=>speak("ゴールです"),800);
+  } else {
+    state.activeCell=cell; state.remaining=cell.min*60;
+    if(window.innerWidth<=800) $("mobileFocus").classList.add("active");
+    renderStatus();
+    startTimer();
+    return;
+  }
+  renderStatus();
+}
+function addLog(text){
+  const div=document.createElement("div"); div.className="log-entry"; div.textContent=new Date().toLocaleTimeString()+"  "+text;
+  $("log").prepend(div);
+}
+function clearLog(){ $("log").innerHTML=""; }
+function toggleTimer(){
+  if(!state.activeCell) return;
+  state.running ? stopTimer(false) : startTimer();
+}
+function startTimer(){
+  state.running=true; renderStatus();
+  state.timer=setInterval(()=>{
+    state.remaining--;
+    if(state.remaining===30 && state.settings.notice30 && state.settings.ambient !== "off") startAmbientSound();
+    if(state.remaining<=0) finishTimer();
+    renderStatus();
+  },1000);
+}
+function stopTimer(resetBrown){
+  state.running=false;
+  if(state.timer) clearInterval(state.timer);
+  state.timer=null;
+  if(resetBrown) stopAmbientSound();
+  renderStatus();
+}
+function finishTimer(){
+  stopTimer(true);
+  state.activeCell=null;
+  playChime();
+  addLog("タイマー終了");
+  $("mobileFocus").classList.remove("active");
+  setTimeout(()=>scrollCurrentIntoView(), 100);
+  setTimeout(()=>{ if(state.settings.voice) speak("次のマスへ進みましょう"); },3000);
+  renderStatus();
+
+  if(state.autoMode && state.pos < state.board.length - 1){
+    setTimeout(()=>roll(), state.settings.voice ? 4200 : 1200);
+  }
+}
+function audio(){
+  if(!state.audioCtx) state.audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  return state.audioCtx;
+}
+function masterVol(){ return state.settings.volume/100; }
+function notifyVol(){ return masterVol() * (state.settings.notifyVolume/100); }
+function ambientVol(){ return masterVol() * (state.settings.ambientVolume/100); }
+function playTone(freq,dur,type="sine",delay=0,gainMul=1){
+  const ctx=audio(), osc=ctx.createOscillator(), gain=ctx.createGain();
+  osc.type=type; osc.frequency.value=freq;
+  gain.gain.setValueAtTime(0,ctx.currentTime+delay);
+  gain.gain.linearRampToValueAtTime(notifyVol()*0.22*gainMul,ctx.currentTime+delay+.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+delay+dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(ctx.currentTime+delay); osc.stop(ctx.currentTime+delay+dur+.05);
+}
+function playChime(){
+  if(state.settings.sound==="bell"){ playTone(880,.9,"sine"); playTone(1320,.8,"sine",.04,.45); }
+  else if(state.settings.sound==="furin"){ playTone(1200,1.2,"sine"); playTone(1760,1.1,"triangle",.08,.35); }
+  else { playTone(740,.45,"triangle"); playTone(988,.55,"triangle",.18,.7); }
+}
+function makeNoiseBuffer(kind){
+  const ctx=audio();
+  const bufferSize=2*ctx.sampleRate;
+  const buffer=ctx.createBuffer(1,bufferSize,ctx.sampleRate);
+  const data=buffer.getChannelData(0);
+
+  if(kind === "brown"){
+    let last=0;
+    for(let i=0;i<bufferSize;i++){
+      const white=Math.random()*2-1;
+      data[i]=(last+0.02*white)/1.02;
+      last=data[i];
+      data[i]*=3.5;
+    }
+  } else if(kind === "rain"){
+    // Droplet-style rain: light hiss + many tiny, bright water-drop grains.
+    // This is intentionally less bass-heavy than brown noise.
+    let smooth=0;
+    for(let i=0;i<bufferSize;i++){
+      const white=Math.random()*2-1;
+      smooth = smooth*0.985 + white*0.015;
+      const high = white - smooth;
+      data[i] = high * 0.018;
+    }
+
+    const dropCount = Math.floor(bufferSize / 520);
+    for(let d=0; d<dropCount; d++){
+      const start = Math.floor(Math.random() * bufferSize);
+      const len = 90 + Math.floor(Math.random() * 650);
+      const amp = 0.035 + Math.random() * 0.12;
+      const freq = 900 + Math.random() * 2600;
+      const phase = Math.random() * Math.PI * 2;
+
+      for(let j=0; j<len && start+j<bufferSize; j++){
+        const t = j / ctx.sampleRate;
+        const env = Math.exp(-j / (80 + Math.random()*220));
+        const tone = Math.sin(2*Math.PI*freq*t + phase);
+        const sparkle = (Math.random()*2-1) * 0.35;
+        data[start+j] += (tone*0.65 + sparkle) * env * amp;
+      }
+    }
+
+    // Prevent clipping while keeping a delicate texture.
+    for(let i=0;i<bufferSize;i++){
+      data[i] = Math.max(-0.8, Math.min(0.8, data[i])) * 0.9;
+    }
+  } else if(kind === "fireplace"){
+    // Gentle crackling texture: low bed + occasional small pops.
+    let low=0;
+    for(let i=0;i<bufferSize;i++){
+      const white=Math.random()*2-1;
+      low = low*0.985 + white*0.015;
+      let pop = Math.random() < 0.002 ? (Math.random()*2-1)*1.5 : 0;
+      data[i] = low*2.2 + pop;
+    }
+  }
+  return buffer;
+}
+function startAmbientSound(){
+  if(state.settings.ambient === "off") return;
+  const ctx=audio(); stopAmbientSound();
+  const src=ctx.createBufferSource();
+  src.buffer=makeNoiseBuffer(state.settings.ambient);
+  src.loop=true;
+  const gain=ctx.createGain();
+  gain.gain.setValueAtTime(0,ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(ambientVol()*0.35,ctx.currentTime+5);
+  src.connect(gain).connect(ctx.destination);
+  src.start();
+  state.ambientNode=src;
+  state.ambientGain=gain;
+}
+function stopAmbientSound(){
+  if(state.ambientGain && state.audioCtx){
+    try{ state.ambientGain.gain.linearRampToValueAtTime(0.0001,state.audioCtx.currentTime+.4); }catch(e){}
+  }
+  if(state.ambientNode){ setTimeout(()=>{try{state.ambientNode.stop()}catch(e){}},450); }
+  state.ambientNode=null;
+  state.ambientGain=null;
+}
+function speak(text){
+  if(!("speechSynthesis" in window)) return;
+  const u=new SpeechSynthesisUtterance(text); u.lang="ja-JP"; u.volume=masterVol(); u.rate=.9;
+  speechSynthesis.speak(u);
+}
+function showScreen(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  $(id).classList.add("active");
+}
+function openLists(){
+  currentTab="list1"; loadTab();
+  $("listModal").classList.add("active");
+}
+let currentTab="list1";
+function loadTab(){ $("listEditor").value = (state.lists[currentTab]||[]).join("\n"); }
+document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{currentTab=btn.dataset.tab; loadTab();});
+$("saveListBtn").onclick=()=>{ state.lists[currentTab]=$("listEditor").value.split("\n").map(s=>s.trim()).filter(Boolean); saveLists(); alert("保存しました"); };
+$("closeListBtn").onclick=()=>$("listModal").classList.remove("active");
+$("editListsBtn").onclick=openLists;
+$("volumeBtn").onclick=()=>$("volumeModal").classList.add("active");
+$("closeVolumeBtn").onclick=()=>$("volumeModal").classList.remove("active");
+$("testSoundBtn").onclick=playChime;
+$("testAmbientBtn").onclick=()=>{
+  if(state.ambientNode){ stopAmbientSound(); return; }
+  startAmbientSound();
+  setTimeout(()=>stopAmbientSound(),5000);
+};
+$("startGameBtn").onclick=()=>{ generateBoard(); showScreen("gameScreen"); };
+$("backMenuBtn").onclick=()=>{ state.autoMode=false; stopTimer(true); $("mobileFocus").classList.remove("active"); showScreen("menuScreen"); };
+$("regenBtn").onclick=generateBoard;
+$("rollBtn").onclick=roll;
+$("timerToggleBtn").onclick=toggleTimer;
+$("mobileStopBtn").onclick=toggleTimer;
+$("cellCountInput").oninput=e=>{ state.settings.cells=Number(e.target.value); $("cellCountLabel").textContent=e.target.value; saveSettings(); };
+$("themeSelect").onchange=e=>{ state.settings.theme=e.target.value; applyTheme(); saveSettings(); };
+$("volumeRange").oninput=e=>{ state.settings.volume=Number(e.target.value); $("volumeLabel").textContent=e.target.value; saveSettings(); };
+$("notifyVolumeRange").oninput=e=>{ state.settings.notifyVolume=Number(e.target.value); $("notifyVolumeLabel").textContent=e.target.value; saveSettings(); };
+$("ambientVolumeRange").oninput=e=>{
+  state.settings.ambientVolume=Number(e.target.value);
+  $("ambientVolumeLabel").textContent=e.target.value;
+  if(state.ambientGain && state.audioCtx){
+    state.ambientGain.gain.linearRampToValueAtTime(ambientVol()*0.35, state.audioCtx.currentTime+.2);
+  }
+  saveSettings();
+};
+$("soundSelect").onchange=e=>{ state.settings.sound=e.target.value; saveSettings(); };
+$("ambientSelect").onchange=e=>{ state.settings.ambient=e.target.value; if(state.ambientNode){ startAmbientSound(); } saveSettings(); };
+$("voiceGuide").onchange=e=>{ state.settings.voice=e.target.checked; saveSettings(); };
+$("thirtyNotice").onchange=e=>{ state.settings.notice30=e.target.checked; saveSettings(); };
+window.addEventListener("resize",renderBoard);
+
+(function init(){
+  $("cellCountInput").value=state.settings.cells; $("cellCountLabel").textContent=state.settings.cells;
+  $("themeSelect").value=state.settings.theme;
+  $("volumeRange").value=state.settings.volume; $("volumeLabel").textContent=state.settings.volume;
+  $("notifyVolumeRange").value=state.settings.notifyVolume ?? 60; $("notifyVolumeLabel").textContent=state.settings.notifyVolume ?? 60;
+  $("ambientVolumeRange").value=state.settings.ambientVolume ?? 15; $("ambientVolumeLabel").textContent=state.settings.ambientVolume ?? 15;
+  $("soundSelect").value=state.settings.sound;
+  $("ambientSelect").value=state.settings.ambient ?? "brown";
+  $("voiceGuide").checked=state.settings.voice;
+  $("thirtyNotice").checked=state.settings.notice30;
+  applyTheme();
+})();
+</script>
+</body>
+</html>
