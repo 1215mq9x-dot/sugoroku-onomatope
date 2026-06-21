@@ -159,9 +159,16 @@
       z-index:40; padding:22px; place-items:center; text-align:center;
     }
     .mobile-focus.active{display:grid}
+    .mobile-timer-card{width:min(420px,100%); margin:auto}
     .mobile-focus .word{font-size:1.7rem; font-weight:850; margin-bottom:18px}
     .mobile-focus .timer{font-size:4rem}
-    .mobile-focus button{margin-top:22px; min-width:160px}
+    .mobile-actions{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:22px}
+    .mobile-actions button{margin-top:0; min-width:0; padding:.8rem .65rem}
+    .board-return{
+      position:fixed; top:14px; right:14px; z-index:45;
+      padding:.55rem .8rem; min-width:0; font-size:.86rem;
+      background:rgba(255,255,255,.08);
+    }
     @media (max-width: 800px){
       .topbar{height:auto; flex-wrap:wrap}
       .app{height:auto; display:block}
@@ -173,8 +180,15 @@
         grid-template-columns:1fr; background:rgba(0,0,0,.86); backdrop-filter:blur(12px);
       }
       .log-box{display:none}
-      .dice-box,.timer-box{padding:12px}
-      .dice{width:84px;height:84px;font-size:2.6rem}
+      .dice-box{padding:8px 10px}
+      .timer-box{padding:10px 12px}
+      .dice-box h2,.timer-box h2{font-size:.95rem; margin:0 0 .35rem}
+      .dice{width:48px;height:48px;font-size:1.7rem; border-radius:12px; margin:4px auto}
+      .dice-box button{padding:.5rem .75rem; display:block; margin:4px auto}
+      .dice-box .small{font-size:.72rem; text-align:center; margin:.35rem 0 0}
+      .timer-box .timer{font-size:1.9rem}
+      .timer-box .current-word{font-size:.9rem; margin:.25rem 0 .45rem}
+      .timer-box button{padding:.5rem .75rem}
       .row{grid-template-columns:1fr}
       .menu-card{padding:22px}
 
@@ -233,7 +247,7 @@
           <h2>ダイス</h2>
           <div id="dice" class="dice">-</div>
           <button class="primary" id="rollBtn">スタート / ダイスを振る</button>
-          <p class="small">1:38% / 2:38% / 3:24%<br>一度開始すると、タイマー終了後に自動で次のダイスを振ります。PCでは蛇行、スマホでは縦並びです。</p>
+          <p class="small">一度開始すると自動で振ります</p>
         </div>
         <div class="timer-box">
           <h2>タイマー</h2>
@@ -250,10 +264,15 @@
   </section>
 
   <div id="mobileFocus" class="mobile-focus">
-    <div>
+    <button id="mobileBoardBtn" class="board-return">盤面に戻る</button>
+    <div class="mobile-timer-card">
       <div id="mobileWord" class="word"></div>
       <div id="mobileTimer" class="timer">00:00</div>
-      <button id="mobileStopBtn" class="danger">stop</button>
+      <div class="mobile-actions">
+        <button id="mobileStopBtn" class="danger">stop</button>
+        <button id="mobileFinishBtn" class="primary">finish</button>
+        <button id="mobileResetBtn">リセット</button>
+      </div>
     </div>
   </div>
 
@@ -470,6 +489,24 @@ function addLog(text){
   $("log").prepend(div);
 }
 function clearLog(){ $("log").innerHTML=""; }
+function returnToBoard(){
+  $("mobileFocus").classList.remove("active");
+  setTimeout(()=>scrollCurrentIntoView(),100);
+}
+function resetToMenu(){
+  state.autoMode=false;
+  stopTimer(true);
+  state.activeCell=null;
+  state.remaining=0;
+  $("mobileFocus").classList.remove("active");
+  showScreen("menuScreen");
+  renderStatus();
+}
+function finishCurrentTimer(){
+  if(!state.activeCell) return;
+  state.remaining=0;
+  finishTimer();
+}
 function toggleTimer(){
   if(!state.activeCell) return;
   state.running ? stopTimer(false) : startTimer();
@@ -637,7 +674,12 @@ $("backMenuBtn").onclick=()=>{ state.autoMode=false; stopTimer(true); $("mobileF
 $("regenBtn").onclick=generateBoard;
 $("rollBtn").onclick=roll;
 $("timerToggleBtn").onclick=toggleTimer;
+$("timer").onclick=()=>{ if(window.innerWidth<=800 && state.activeCell){ $("mobileFocus").classList.add("active"); } };
+$("currentWord").onclick=()=>{ if(window.innerWidth<=800 && state.activeCell){ $("mobileFocus").classList.add("active"); } };
 $("mobileStopBtn").onclick=toggleTimer;
+$("mobileFinishBtn").onclick=finishCurrentTimer;
+$("mobileResetBtn").onclick=resetToMenu;
+$("mobileBoardBtn").onclick=returnToBoard;
 $("cellCountInput").oninput=e=>{ state.settings.cells=Number(e.target.value); $("cellCountLabel").textContent=e.target.value; saveSettings(); };
 $("themeSelect").onchange=e=>{ state.settings.theme=e.target.value; applyTheme(); saveSettings(); };
 $("volumeRange").oninput=e=>{ state.settings.volume=Number(e.target.value); $("volumeLabel").textContent=e.target.value; saveSettings(); };
